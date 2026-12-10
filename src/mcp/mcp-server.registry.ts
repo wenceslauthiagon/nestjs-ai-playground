@@ -180,7 +180,7 @@ export class McpServerRegistryAdapter implements McpServerRegistry {
     action: () => Promise<McpToolResult>,
   ): Promise<McpToolResult> {
     const startedAt = Date.now();
-    let outcome: 'success' | 'error' = 'error';
+    let outcome: McpAuditEvent['outcome'] = 'error';
     let errorCode: string | undefined;
     try {
       const result = await action();

@@ -7,6 +7,8 @@ import type { McpRequestContext } from './interfaces/mcp-request-context.interfa
 import { ErrorHandlerService } from '../common/services/error-handler.service';
 import { errorStack } from '../common/utils/error-stack';
 import { JSON_RPC } from './constants/json-rpc.constants';
+import type { McpJsonRpcError } from './interfaces/mcp-json-rpc-error.interface';
+import type { McpProtectedResourceMetadata } from './interfaces/mcp-protected-resource-metadata.interface';
 
 @Injectable()
 export class McpController {
@@ -57,7 +59,7 @@ export class McpController {
     }
   }
 
-  protectedResourceMetadata(): Record<string, unknown> {
+  protectedResourceMetadata(): McpProtectedResourceMetadata {
     return this.auth.getProtectedResourceMetadata();
   }
 
@@ -88,7 +90,7 @@ export class McpController {
   private writeJsonRpcError(
     response: Response,
     status: number,
-    error: { code: number; message: string },
+    error: McpJsonRpcError,
   ): void {
     if (response.headersSent) return;
     response.status(status).json({

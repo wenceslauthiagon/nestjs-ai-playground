@@ -12,12 +12,12 @@ export const API_ERROR_RESPONSES = {
   },
   unauthorized: {
     status: 401,
-    description: 'Credencial ausente ou inválida (API key).',
+    description: 'Credencial ausente ou inválida (JWT).',
     example: {
       statusCode: 401,
       timestamp: '2026-01-01T00:00:00.000Z',
       path: '/chat',
-      message: 'API key inválida',
+      message: 'Token de acesso inválido ou expirado',
       error: 'Unauthorized',
     },
   },

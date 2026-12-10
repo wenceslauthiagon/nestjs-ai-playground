@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 import { AUTH_HEADER } from '../common/constants/auth.constants';
 import { secureEquals } from '../common/utils/secure-equals';
 import { MCP_CLIENT_PRINCIPALS } from './mcp.constants';
+import type { McpProtectedResourceMetadata } from './interfaces/mcp-protected-resource-metadata.interface';
 
 @Injectable()
 export class McpAuthService {
@@ -31,7 +32,7 @@ export class McpAuthService {
     return MCP_CLIENT_PRINCIPALS.apiKey;
   }
 
-  getProtectedResourceMetadata(): Record<string, unknown> {
+  getProtectedResourceMetadata(): McpProtectedResourceMetadata {
     const resource = this.config.getOrThrow<string>('MCP_RESOURCE_URL');
     const issuer = this.config.getOrThrow<string>('MCP_OAUTH_ISSUER');
     return {

@@ -12,7 +12,7 @@ export class AgentToolsService {
 
   createTools() {
     const calculator = tool(
-      ({ expression }: { expression: string }) => {
+      ({ expression }) => {
         try {
           return String(evaluateExpression(expression));
         } catch {
@@ -30,7 +30,7 @@ export class AgentToolsService {
     );
 
     const ragSearch = tool(
-      async ({ question, topK }: { question: string; topK?: number }) => {
+      async ({ question, topK }) => {
         const result = await this.ragService.query({ question, topK });
         return JSON.stringify(result);
       },
@@ -46,7 +46,7 @@ export class AgentToolsService {
     );
 
     const httpGet = tool(
-      async ({ url }: { url: string }) => {
+      async ({ url }) => {
         const parsed = new URL(url);
         if (
           !HTTP_TOOL.allowedProtocols.some(

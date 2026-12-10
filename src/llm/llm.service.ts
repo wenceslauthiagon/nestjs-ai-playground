@@ -10,6 +10,8 @@ import { LlmProviderFactory } from './provider/llm-provider.factory';
 import { ChatDto } from './dto/chat.dto';
 import type { ChatProvider } from './interfaces/chat-provider.type';
 import type { ChatResult } from './interfaces/chat-result.interface';
+import type { ChatPreparation } from './interfaces/chat-preparation.interface';
+import type { ChatChainInput } from './interfaces/chat-chain-input.interface';
 import { ExternalProviderException } from '../common/exceptions/external-provider.exception';
 import { CHAT_HISTORY_MAX_MESSAGES } from './constants/chat-history.constants';
 import { CHAT_SYSTEM_PROMPT } from './constants/chat-system-prompt.constants';
@@ -38,7 +40,8 @@ export class LlmService {
   }
 
   async chat(dto: ChatDto): Promise<ChatResult> {
-    const { provider, sessionId, history, chain } = this.prepare(dto);
+    const { provider, sessionId, history, model } = this.prepare(dto);
+    const chain = this.createChain(model);
     let result: string;
     try {
       result = await this.runWithRetry(() =>
@@ -56,7 +59,8 @@ export class LlmService {
   }
 
   async *stream(dto: ChatDto): AsyncGenerator<string> {
-    const { provider, sessionId, history, chain } = this.prepare(dto);
+    const { provider, sessionId, history, model } = this.prepare(dto);
+    const chain = this.createChain(model);
     let fullResponse = '';
 
     try {
@@ -95,18 +99,21 @@ export class LlmService {
     }
   }
 
-  private prepare(dto: ChatDto) {
+  private prepare(dto: ChatDto): ChatPreparation {
     const provider = this.factory.getProvider(dto.provider);
     const model = this.getChatModel(provider.name, dto.model);
     const sessionId = dto.sessionId ?? randomUUID();
     const history = this.getHistory(sessionId);
-    const prompt = ChatPromptTemplate.fromMessages([
+    return { provider, sessionId, history, model };
+  }
+
+  private createChain(model: BaseChatModel) {
+    const prompt = ChatPromptTemplate.fromMessages<ChatChainInput>([
       ['system', CHAT_SYSTEM_PROMPT],
       ['placeholder', '{history}'],
       ['human', '{prompt}'],
     ]);
-    const chain = prompt.pipe(model).pipe(new StringOutputParser());
-    return { provider, sessionId, history, chain };
+    return prompt.pipe(model).pipe(new StringOutputParser());
   }
 
   private getHistory(sessionId: string): BaseMessage[] {

@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -11,6 +12,7 @@ import { AGENT_CHECKPOINTER } from '../../src/agents/agents.constants';
 
 describe('HTTP API (e2e)', () => {
   let app: INestApplication<App>;
+  let token: string;
   let llmService: {
     chat: jest.Mock;
     stream: jest.Mock;
@@ -76,22 +78,61 @@ describe('HTTP API (e2e)', () => {
       }),
     );
     await app.init();
+    token = await login();
   });
 
   afterEach(async () => {
     await app.close();
   });
 
-  it('TC0001 - GET / returns the hello world message', async () => {
-    await request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  async function login(): Promise<string> {
+    const config = app.get(ConfigService);
+    const response = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        username: config.getOrThrow<string>('AUTH_USER_USERNAME'),
+        password: config.getOrThrow<string>('AUTH_USER_PASSWORD'),
+      })
+      .expect(200);
+    return response.body.accessToken as string;
+  }
+
+  function authorized(method: 'get' | 'post', path: string) {
+    return request(app.getHttpServer())
+      [method](path)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
+  it('TC0001 - POST /auth/login returns a JWT for the default user', async () => {
+    const config = app.get(ConfigService);
+    const response = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        username: config.getOrThrow<string>('AUTH_USER_USERNAME'),
+        password: config.getOrThrow<string>('AUTH_USER_PASSWORD'),
+      })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      tokenType: 'Bearer',
+      expiresIn: '1h',
+    });
+    expect(typeof response.body.accessToken).toBe('string');
   });
 
-  it('TC0002 - POST /chat returns a JSON answer', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/chat')
+  it('TC0002 - POST /auth/login rejects invalid credentials', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ username: 'admin', password: 'wrong-password' })
+      .expect(401);
+  });
+
+  it('TC0003 - protected endpoints reject requests without a token', async () => {
+    await request(app.getHttpServer()).get('/rag/documents').expect(401);
+  });
+
+  it('TC0004 - POST /chat returns a JSON answer', async () => {
+    const response = await authorized('post', '/chat')
       .send({ prompt: 'hello' })
       .expect(201);
 
@@ -102,24 +143,22 @@ describe('HTTP API (e2e)', () => {
     });
   });
 
-  it('TC0003 - POST /chat validates the payload', async () => {
-    await request(app.getHttpServer()).post('/chat').send({}).expect(400);
+  it('TC0005 - POST /chat validates the payload', async () => {
+    await authorized('post', '/chat').send({}).expect(400);
   });
 
-  it('TC0004 - POST /rag/documents requires a file', async () => {
-    await request(app.getHttpServer()).post('/rag/documents').expect(400);
+  it('TC0006 - POST /rag/documents requires a file', async () => {
+    await authorized('post', '/rag/documents').expect(400);
   });
 
-  it('TC0005 - POST /rag/documents rejects unsupported formats', async () => {
-    await request(app.getHttpServer())
-      .post('/rag/documents')
+  it('TC0007 - POST /rag/documents rejects unsupported formats', async () => {
+    await authorized('post', '/rag/documents')
       .attach('file', Buffer.from('binary'), 'file.exe')
       .expect(400);
   });
 
-  it('TC0006 - POST /rag/documents ingests a text file', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/rag/documents')
+  it('TC0008 - POST /rag/documents ingests a text file', async () => {
+    const response = await authorized('post', '/rag/documents')
       .attach('file', Buffer.from('conteudo de teste'), 'notes.txt')
       .expect(201);
 
@@ -131,9 +170,8 @@ describe('HTTP API (e2e)', () => {
     expect(metadataRepository.save).toHaveBeenCalled();
   });
 
-  it('TC0007 - POST /rag/query answers without sources when nothing is indexed', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/rag/query')
+  it('TC0009 - POST /rag/query answers without sources when nothing is indexed', async () => {
+    const response = await authorized('post', '/rag/query')
       .send({ question: 'qual a politica?' })
       .expect(201);
 
@@ -141,10 +179,8 @@ describe('HTTP API (e2e)', () => {
     expect(response.body.answer).toContain('Não encontrei');
   });
 
-  it('TC0008 - GET /agents/graph returns the Mermaid diagram', async () => {
-    const response = await request(app.getHttpServer())
-      .get('/agents/graph')
-      .expect(200);
+  it('TC0010 - GET /agents/graph returns the Mermaid diagram', async () => {
+    const response = await authorized('get', '/agents/graph').expect(200);
 
     expect(response.body).toEqual({
       format: 'mermaid',
@@ -152,20 +188,19 @@ describe('HTTP API (e2e)', () => {
     });
   });
 
-  it('TC0009 - POST /ai/generate keeps the legacy endpoint working', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/ai/generate')
+  it('TC0011 - POST /ai/generate keeps the legacy endpoint working', async () => {
+    const response = await authorized('post', '/ai/generate')
       .send({ prompt: 'hello' })
       .expect(201);
 
     expect(response.body).toEqual({ provider: 'gemini', result: 'e2e answer' });
   });
 
-  it('TC0010 - GET /mcp rejects unsupported methods', async () => {
+  it('TC0012 - GET /mcp rejects unsupported methods', async () => {
     await request(app.getHttpServer()).get('/mcp').expect(405);
   });
 
-  it('TC0011 - GET /health reports dependency status', async () => {
+  it('TC0013 - GET /health reports dependency status', async () => {
     const response = await request(app.getHttpServer())
       .get('/health')
       .expect(200);
@@ -176,7 +211,7 @@ describe('HTTP API (e2e)', () => {
     expect(typeof response.body.uptimeSeconds).toBe('number');
   });
 
-  it('TC0012 - GET /health/live skips dependency calls', async () => {
+  it('TC0014 - GET /health/live skips dependency calls', async () => {
     const response = await request(app.getHttpServer())
       .get('/health/live')
       .expect(200);

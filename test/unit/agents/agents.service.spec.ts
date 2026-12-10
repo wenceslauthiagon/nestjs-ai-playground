@@ -443,6 +443,8 @@ describe('AgentsService', () => {
       stream: jest.fn(async () =>
         (async function* generate() {
           yield ['updates', {}];
+          yield ['updates', 'payload-invalido'];
+          yield ['custom', 'evento-invalido'];
           yield ['custom', { type: 'update', node: 'writer' }];
           yield ['custom', { type: 'token', node: 'writer', delta: '' }];
           yield ['custom', { type: 'token', node: 'writer', delta: 'oi' }];
