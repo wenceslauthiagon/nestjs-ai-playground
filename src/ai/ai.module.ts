@@ -1,12 +1,21 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { LlmModule } from '../llm/llm.module';
+import { LLM_CHAT_SERVICE } from '../llm/llm-service.interface';
+import { LlmService } from '../llm/llm.service';
 import { AiController } from './ai.controller';
 import { AiService } from './ai.service';
-import { GeminiProvider } from './provider/gemini.provider';
+import { PromptGuardrailService } from './guardrails/prompt-guardrail.service';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [LlmModule],
   controllers: [AiController],
-  providers: [AiService, GeminiProvider],
+  providers: [
+    AiService,
+    PromptGuardrailService,
+    {
+      provide: LLM_CHAT_SERVICE,
+      useExisting: LlmService,
+    },
+  ],
 })
 export class AiModule {}

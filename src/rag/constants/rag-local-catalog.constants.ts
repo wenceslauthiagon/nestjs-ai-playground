@@ -1,0 +1,1 @@
+export const RAG_LOCAL_CATALOG_MAX_ENTRIES = 1_000;
