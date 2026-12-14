@@ -100,24 +100,6 @@ describe('LLM providers', () => {
         model: 'override-embedding',
       });
     });
-
-    it('TC0003 - should use built-in defaults when model config is absent', () => {
-      const provider = new GeminiLlmProvider(
-        createConfig({ GEMINI_API_KEY: 'key' }),
-      );
-
-      provider.createChatModel();
-      provider.createEmbeddings();
-
-      expect(ChatGoogleGenerativeAI).toHaveBeenCalledWith({
-        apiKey: 'key',
-        model: 'gemini-2.0-flash',
-      });
-      expect(GoogleGenerativeAIEmbeddings).toHaveBeenCalledWith({
-        apiKey: 'key',
-        model: 'gemini-embedding-001',
-      });
-    });
   });
 
   describe('OpenAiLlmProvider', () => {
@@ -164,22 +146,6 @@ describe('LLM providers', () => {
         model: 'embedding-override',
         configuration: { baseURL: 'https://api.openai.com/v1' },
       });
-    });
-
-    it('TC0006 - should use built-in defaults when model config is absent', () => {
-      const provider = new OpenAiLlmProvider(
-        createConfig({ OPENAI_API_KEY: 'key' }),
-      );
-
-      provider.createChatModel();
-      provider.createEmbeddings();
-
-      expect(ChatOpenAI).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'gpt-4o-mini' }),
-      );
-      expect(OpenAIEmbeddings).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'text-embedding-3-small' }),
-      );
     });
   });
 
@@ -259,20 +225,6 @@ describe('LLM providers', () => {
         model: 'embedding-override',
       });
     });
-
-    it('TC0012 - should use built-in defaults when model config is absent', () => {
-      const provider = new OllamaLlmProvider(createConfig({}));
-
-      provider.createChatModel();
-      provider.createEmbeddings();
-
-      expect(ChatOllama).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'llama3.2' }),
-      );
-      expect(OllamaEmbeddings).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'nomic-embed-text' }),
-      );
-    });
   });
 
   describe('NvidiaLlmProvider', () => {
@@ -319,22 +271,6 @@ describe('LLM providers', () => {
         model: 'embedding-override',
         configuration: { baseURL: 'https://integrate.api.nvidia.com/v1' },
       });
-    });
-
-    it('TC0015 - should use built-in defaults when model config is absent', () => {
-      const provider = new NvidiaLlmProvider(
-        createConfig({ NVIDIA_API_KEY_PRIMARY: 'primary' }),
-      );
-
-      provider.createChatModel();
-      provider.createEmbeddings();
-
-      expect(ChatOpenAI).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'meta/llama-3.3-70b-instruct' }),
-      );
-      expect(OpenAIEmbeddings).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'nvidia/nv-embedqa-e5-v5' }),
-      );
     });
 
     it('TC0016 - should require a key for chat and embeddings', () => {

@@ -10,12 +10,9 @@ import {
 import {
   AIMessage,
   BaseMessage,
-  HumanMessage,
   SystemMessage,
   ToolMessage,
 } from '@langchain/core/messages';
-import type { MessageContent } from '@langchain/core/messages';
-import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import { LlmService } from '../llm/llm.service';
 import { RagService } from '../rag/rag.service';
@@ -24,18 +21,25 @@ import { AgentRunDto } from './dto/agent-run.dto';
 import type { ChatProvider } from '../llm/interfaces/chat-provider.type';
 import type { AgentRunResult } from './interfaces/agent-run-result.interface';
 import type {
-  AgentGraphInput,
   AgentGraphRuntime,
   AgentStreamEvent,
   SupervisorDecision,
 } from './interfaces/agent-graph.interface';
 import type { AgentCheckpointer } from './interfaces/agent-checkpointer.interface';
+import type { AgentNodeConfig } from './interfaces/agent-node-config.interface';
 import { AGENT_CHECKPOINTER } from './agents.constants';
 import { AGENT_GRAPH_MERMAID } from './constants/agent-graph-mermaid.constants';
+import { WRITER_PROMPT } from './constants/writer-prompt.constants';
+import { TOOL_PROMPT } from './constants/tool-prompt.constants';
 import { errorMessage } from '../common/utils/error-message';
 import { isRecord } from '../common/utils/is-record';
 import { isAgentStreamEvent } from './utils/is-agent-stream-event';
-import type { AgentNodeConfig } from './interfaces/agent-node-config.interface';
+import { createAgentInput } from './utils/create-agent-input';
+import { decideSupervisor } from './utils/decide-supervisor';
+import { lastHumanMessage } from './utils/last-human-message';
+import { historyWindow } from './utils/history-window';
+import { contentToString } from './utils/content-to-string';
+import { stringifyValue } from './utils/stringify-value';
 
 const AgentState = Annotation.Root({
   ...MessagesAnnotation.spec,
@@ -73,7 +77,7 @@ export class AgentsService {
 
   async run(dto: AgentRunDto): Promise<AgentRunResult> {
     const graph = this.buildGraph(dto.provider, dto.model);
-    const result = await graph.invoke(this.createInput(dto), {
+    const result = await graph.invoke(createAgentInput(dto), {
       configurable: { thread_id: dto.threadId },
     });
 
@@ -88,7 +92,7 @@ export class AgentsService {
 
   async *stream(dto: AgentRunDto): AsyncGenerator<AgentStreamEvent> {
     const graph = this.buildGraph(dto.provider, dto.model);
-    const stream = await graph.stream(this.createInput(dto), {
+    const stream = await graph.stream(createAgentInput(dto), {
       configurable: { thread_id: dto.threadId },
       streamMode: ['updates', 'custom'],
     });
@@ -117,19 +121,6 @@ export class AgentsService {
     return AGENT_GRAPH_MERMAID;
   }
 
-  private createInput(dto: AgentRunDto): AgentGraphInput {
-    return {
-      messages: [new HumanMessage(dto.input)],
-      route: 'direct',
-      context: '',
-      toolResult: '',
-      answer: '',
-      validated: false,
-      iterations: 0,
-      steps: [],
-    };
-  }
-
   private buildGraph(
     provider?: ChatProvider,
     modelName?: string,
@@ -147,7 +138,11 @@ export class AgentsService {
             steps: [`supervisor: próximo=${next}`],
           };
         }
-        const decision = await this.decide(model, state.messages);
+        const decision = await decideSupervisor(
+          model,
+          state.messages,
+          this.historyWindowSize,
+        );
         const next =
           decision === 'FINISH' && !state.answer ? 'writer' : decision;
         return {
@@ -157,7 +152,7 @@ export class AgentsService {
         };
       })
       .addNode('researcher', async (state) => {
-        const question = this.lastHumanMessage(state.messages);
+        const question = lastHumanMessage(state.messages);
         try {
           const { context, sources } = await this.ragService.retrieve({
             question,
@@ -191,10 +186,8 @@ export class AgentsService {
             ? model.bindTools(tools)
             : model;
           const response = await modelWithTools.invoke([
-            new SystemMessage(
-              'Use as ferramentas disponíveis quando elas ajudarem a responder. Não invente resultados.',
-            ),
-            ...this.historyWindow(state.messages),
+            new SystemMessage(TOOL_PROMPT),
+            ...historyWindow(state.messages, this.historyWindowSize),
           ]);
           const messages: BaseMessage[] = [response];
           const toolOutputs: string[] = [];
@@ -209,7 +202,7 @@ export class AgentsService {
               const output: unknown = selected
                 ? await selected.invoke(args)
                 : 'Ferramenta não encontrada';
-              const text = this.stringify(output);
+              const text = stringifyValue(output);
               toolOutputs.push(text);
               messages.push(
                 new ToolMessage({
@@ -251,15 +244,13 @@ export class AgentsService {
       })
       .addNode('writer', async (state, config: AgentNodeConfig) => {
         const messages: BaseMessage[] = [
-          new SystemMessage(
-            'Você é o redator final de um sistema multiagente. Responda em português, use as evidências disponíveis e diga claramente quando não souber. Não invente fatos.',
-          ),
-          ...this.historyWindow(state.messages),
+          new SystemMessage(WRITER_PROMPT),
+          ...historyWindow(state.messages, this.historyWindowSize),
         ];
         let answer = '';
         const stream = await model.stream(messages);
         for await (const chunk of stream) {
-          const delta = this.contentToString(chunk.content);
+          const delta = contentToString(chunk.content);
           if (!delta) continue;
           answer += delta;
           config.writer?.({ type: 'token', node: 'writer', delta });
@@ -267,7 +258,7 @@ export class AgentsService {
 
         if (!answer.trim()) {
           const response = await model.invoke(messages);
-          answer = this.contentToString(response.content);
+          answer = contentToString(response.content);
         }
 
         return {
@@ -291,68 +282,5 @@ export class AgentsService {
     return graph.compile({
       checkpointer: this.checkpointer,
     });
-  }
-
-  private async decide(
-    model: BaseChatModel,
-    messages: BaseMessage[],
-  ): Promise<SupervisorDecision> {
-    const response = await model.invoke([
-      new SystemMessage(
-        `Você é o supervisor de um sistema multiagente. Escolha o próximo passo respondendo apenas com uma palavra:
-- researcher: buscar evidências nos documentos indexados (RAG)
-- tool: executar calculadora, consulta HTTP ou busca RAG como ferramenta
-- writer: redigir a resposta final
-- FINISH: encerrar quando a resposta já estiver completa
-Histórico da conversa está disponível. Não responda a pergunta; apenas escolha o próximo passo.`,
-      ),
-      ...this.historyWindow(messages),
-    ]);
-    return this.parseDecision(response.content);
-  }
-
-  private parseDecision(content: MessageContent): SupervisorDecision {
-    const text = this.contentToString(content).toLowerCase();
-    const match = text.match(/\b(researcher|tool|writer|finish)\b/);
-    if (!match) return 'writer';
-    const decision = match[1];
-    if (decision === 'finish') return 'FINISH';
-    return decision === 'researcher' || decision === 'tool'
-      ? decision
-      : 'writer';
-  }
-
-  private lastHumanMessage(messages: BaseMessage[]): string {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (message instanceof HumanMessage) {
-        return this.contentToString(message.content);
-      }
-    }
-    return '';
-  }
-
-  private historyWindow(messages: BaseMessage[]): BaseMessage[] {
-    return messages.slice(-this.historyWindowSize);
-  }
-
-  private contentToString(content: MessageContent): string {
-    if (typeof content === 'string') return content;
-    if (!Array.isArray(content)) return '';
-    return content
-      .map((part) => {
-        if (typeof part === 'string') return part;
-        return isRecord(part) && typeof part.text === 'string' ? part.text : '';
-      })
-      .join('');
-  }
-
-  private stringify(value: unknown): string {
-    if (typeof value === 'string') return value;
-    try {
-      return JSON.stringify(value);
-    } catch {
-      return String(value);
-    }
   }
 }

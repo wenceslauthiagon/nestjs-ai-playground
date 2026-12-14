@@ -7,7 +7,7 @@ import type { McpRequestContext } from './interfaces/mcp-request-context.interfa
 import { ErrorHandlerService } from '../common/services/error-handler.service';
 import { errorStack } from '../common/utils/error-stack';
 import { JSON_RPC } from './constants/json-rpc.constants';
-import type { McpJsonRpcError } from './interfaces/mcp-json-rpc-error.interface';
+import { writeJsonRpcError } from './utils/write-json-rpc-error';
 import type { McpProtectedResourceMetadata } from './interfaces/mcp-protected-resource-metadata.interface';
 
 @Injectable()
@@ -27,7 +27,7 @@ export class McpController {
       const principal = await this.auth.authenticate(request, response);
 
       if (request.method !== 'POST') {
-        this.writeJsonRpcError(
+        writeJsonRpcError(
           response,
           HttpStatus.METHOD_NOT_ALLOWED,
           JSON_RPC.errors.methodNotAllowed,
@@ -51,7 +51,7 @@ export class McpController {
       }
 
       this.logger.error('Falha ao processar request MCP', errorStack(error));
-      this.writeJsonRpcError(
+      writeJsonRpcError(
         response,
         HttpStatus.INTERNAL_SERVER_ERROR,
         JSON_RPC.errors.internalError,
@@ -76,7 +76,7 @@ export class McpController {
       await transport.handleRequest(request, response, request.body);
     } catch (error) {
       this.logger.error('Falha no transporte MCP HTTP', errorStack(error));
-      this.writeJsonRpcError(
+      writeJsonRpcError(
         response,
         HttpStatus.INTERNAL_SERVER_ERROR,
         JSON_RPC.errors.internalError,
@@ -85,18 +85,5 @@ export class McpController {
       await transport.close();
       await server.close();
     }
-  }
-
-  private writeJsonRpcError(
-    response: Response,
-    status: number,
-    error: McpJsonRpcError,
-  ): void {
-    if (response.headersSent) return;
-    response.status(status).json({
-      jsonrpc: JSON_RPC.version,
-      error,
-      id: null,
-    });
   }
 }

@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { AUTH_HEADER } from '../../common/constants/auth.constants';
+import { getBearerToken } from '../../common/utils/get-bearer-token';
 import { isPublicPath } from '../../common/utils/is-public-path';
 import { AuthService } from '../auth.service';
 import { AUTH } from '../constants/auth.constants';
@@ -21,7 +21,7 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
-    const token = this.extractToken(request);
+    const token = getBearerToken(request);
     if (!token) {
       throw new UnauthorizedException(AUTH_MESSAGES.missingToken);
     }
@@ -33,15 +33,5 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     return true;
-  }
-
-  private extractToken(request: Request): string | undefined {
-    const authorization = request.headers.authorization;
-    if (!authorization?.startsWith(AUTH_HEADER.bearerPrefix)) {
-      return undefined;
-    }
-    return (
-      authorization.slice(AUTH_HEADER.bearerPrefix.length).trim() || undefined
-    );
   }
 }

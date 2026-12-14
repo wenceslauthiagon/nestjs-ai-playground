@@ -2,8 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { Request, Response } from 'express';
-import { AUTH_HEADER } from '../common/constants/auth.constants';
 import { secureEquals } from '../common/utils/secure-equals';
+import { getBearerToken } from '../common/utils/get-bearer-token';
 import { MCP_CLIENT_PRINCIPALS } from './mcp.constants';
 import type { McpProtectedResourceMetadata } from './interfaces/mcp-protected-resource-metadata.interface';
 
@@ -25,7 +25,7 @@ export class McpAuthService {
     const configuredKey = this.config.get<string>('MCP_API_KEY');
     if (!configuredKey) return undefined;
 
-    const token = this.getBearerToken(request);
+    const token = getBearerToken(request);
     if (!token || !secureEquals(token, configuredKey)) {
       throw this.unauthorized(response);
     }
@@ -47,7 +47,7 @@ export class McpAuthService {
     request: Request,
     response: Response,
   ): Promise<string> {
-    const token = this.getBearerToken(request);
+    const token = getBearerToken(request);
     if (!token) throw this.unauthorized(response);
 
     try {
@@ -88,14 +88,6 @@ export class McpAuthService {
       );
     }
     return algorithms;
-  }
-
-  private getBearerToken(request: Request): string | undefined {
-    const authorization = request.headers.authorization;
-    if (!authorization?.startsWith(AUTH_HEADER.bearerPrefix)) return undefined;
-    return (
-      authorization.slice(AUTH_HEADER.bearerPrefix.length).trim() || undefined
-    );
   }
 
   private unauthorized(response: Response): UnauthorizedException {

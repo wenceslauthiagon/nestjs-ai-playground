@@ -10,14 +10,17 @@ import { ConfigService } from '@nestjs/config';
 import { Document } from '@langchain/core/documents';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
 import { StringOutputParser } from '@langchain/core/output_parsers';
-import { PDFParse } from 'pdf-parse';
 import { randomUUID } from 'node:crypto';
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
+import { dedupeMatches } from './utils/dedupe-matches';
+import { rerankMatches } from './utils/rerank-matches';
+import { extractDocumentText } from './utils/extract-document-text';
+import { metadataString } from './utils/metadata-string';
+import { metadataNumber } from './utils/metadata-number';
 import { LlmService } from '../llm/llm.service';
 import { ExternalProviderException } from '../common/exceptions/external-provider.exception';
 import { errorStack } from '../common/utils/error-stack';
 import type { ChatProvider } from '../llm/interfaces/chat-provider.type';
-import { RAG_TOKEN_SEPARATOR } from './constants/rag-token-separator.constants';
 import { RAG_CONTENT_TYPES } from './constants/rag-content-types.constants';
 import { RAG_CHUNK_METADATA_KEYS } from './constants/rag-chunk-metadata-keys.constants';
 import { RAG_PDF_SIGNATURE } from './constants/rag-pdf-signature.constants';
@@ -80,7 +83,7 @@ export class RagService {
       );
     }
 
-    const text = await this.extractText(file, extension);
+    const text = await extractDocumentText(file, extension);
     if (!text.trim()) {
       throw new BadRequestException(
         'Não foi encontrado texto extraível no documento.',
@@ -186,23 +189,17 @@ export class RagService {
     const vectorWeight = this.config.getOrThrow<number>(
       'RAG_RERANK_VECTOR_WEIGHT',
     );
-    const ranked = this.rerank(
+    const ranked = rerankMatches(
       dto.question,
-      this.dedupe(matches.filter((match) => match.score >= minScore)),
+      dedupeMatches(matches.filter((match) => match.score >= minScore)),
       vectorWeight,
     ).slice(0, topK);
 
     const sources = ranked.map((match) => ({
-      documentId: this.metadataString(
-        match,
-        RAG_CHUNK_METADATA_KEYS.documentId,
-      ),
-      document: this.metadataString(match, RAG_CHUNK_METADATA_KEYS.fileName),
+      documentId: metadataString(match, RAG_CHUNK_METADATA_KEYS.documentId),
+      document: metadataString(match, RAG_CHUNK_METADATA_KEYS.fileName),
       excerpt: match.document.pageContent,
-      chunkIndex: this.metadataNumber(
-        match,
-        RAG_CHUNK_METADATA_KEYS.chunkIndex,
-      ),
+      chunkIndex: metadataNumber(match, RAG_CHUNK_METADATA_KEYS.chunkIndex),
       score: match.score,
     }));
     const context = sources
@@ -272,82 +269,11 @@ export class RagService {
     }
   }
 
-  private dedupe(matches: RagSearchMatch[]): RagSearchMatch[] {
-    const seen = new Set<string>();
-    return matches.filter((match) => {
-      const key = match.document.pageContent.trim().toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }
-
-  private rerank(
-    question: string,
-    matches: RagSearchMatch[],
-    vectorWeight: number,
-  ): RagSearchMatch[] {
-    const questionTokens = this.tokenize(question);
-    if (questionTokens.size === 0) {
-      return [...matches].sort((left, right) => right.score - left.score);
-    }
-
-    return matches
-      .map((match) => ({
-        match,
-        relevance:
-          vectorWeight * match.score +
-          (1 - vectorWeight) *
-            this.lexicalOverlap(questionTokens, match.document.pageContent),
-      }))
-      .sort((left, right) => right.relevance - left.relevance)
-      .map((entry) => entry.match);
-  }
-
-  private lexicalOverlap(questionTokens: Set<string>, excerpt: string): number {
-    const excerptTokens = this.tokenize(excerpt);
-    let matches = 0;
-    for (const token of questionTokens) {
-      if (excerptTokens.has(token)) matches += 1;
-    }
-    return matches / questionTokens.size;
-  }
-
-  private tokenize(text: string): Set<string> {
-    return new Set(
-      text.toLowerCase().split(RAG_TOKEN_SEPARATOR).filter(Boolean),
-    );
-  }
-
   private createEmbeddings() {
     const provider = this.config.getOrThrow<ChatProvider>(
       'RAG_EMBEDDING_PROVIDER',
     );
     const model = this.config.get<string>('RAG_EMBEDDING_MODEL');
     return this.llmService.getEmbeddings(provider, model);
-  }
-
-  private async extractText(
-    file: RagUploadedFile,
-    extension: string,
-  ): Promise<string> {
-    if (extension !== 'pdf') return file.buffer.toString('utf8');
-
-    const parser = new PDFParse({ data: file.buffer });
-    try {
-      return (await parser.getText()).text;
-    } finally {
-      await parser.destroy();
-    }
-  }
-
-  private metadataString(match: RagSearchMatch, key: string): string {
-    const value: unknown = match.document.metadata[key];
-    return typeof value === 'string' ? value : '';
-  }
-
-  private metadataNumber(match: RagSearchMatch, key: string): number {
-    const value: unknown = match.document.metadata[key];
-    return typeof value === 'number' ? value : 0;
   }
 }

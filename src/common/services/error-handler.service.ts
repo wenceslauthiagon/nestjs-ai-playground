@@ -5,8 +5,8 @@ import type { ErrorNormalizer } from '../interfaces/error-normalizer.interface';
 import { ERROR_NORMALIZERS } from '../constants/error-normalizers.constants';
 import { ERROR_DEFAULTS } from '../constants/error-defaults.constants';
 import { HTTP_ERROR_STATUS } from '../constants/http-error-status.constants';
-import { ExternalProviderException } from '../exceptions/external-provider.exception';
 import { getErrorName } from '../utils/get-error-name';
+import { getExceptionStack } from '../utils/get-exception-stack';
 
 @Injectable()
 export class ErrorHandlerService {
@@ -22,7 +22,7 @@ export class ErrorHandlerService {
       this.normalize(exception),
       path,
       method,
-      this.getExceptionStack(exception),
+      getExceptionStack(exception),
     );
   }
 
@@ -72,14 +72,5 @@ export class ErrorHandlerService {
       message: normalized.message,
       error: normalized.error,
     };
-  }
-
-  private getExceptionStack(exception: unknown): string | undefined {
-    if (exception instanceof ExternalProviderException) {
-      return exception.cause instanceof Error
-        ? exception.cause.stack
-        : exception.stack;
-    }
-    return exception instanceof Error ? exception.stack : undefined;
   }
 }

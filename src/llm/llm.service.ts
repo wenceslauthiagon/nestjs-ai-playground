@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { ChatPromptTemplate } from '@langchain/core/prompts';
-import { StringOutputParser } from '@langchain/core/output_parsers';
 import { AIMessage, BaseMessage, HumanMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Embeddings } from '@langchain/core/embeddings';
@@ -11,10 +9,10 @@ import { ChatDto } from './dto/chat.dto';
 import type { ChatProvider } from './interfaces/chat-provider.type';
 import type { ChatResult } from './interfaces/chat-result.interface';
 import type { ChatPreparation } from './interfaces/chat-preparation.interface';
-import type { ChatChainInput } from './interfaces/chat-chain-input.interface';
 import { ExternalProviderException } from '../common/exceptions/external-provider.exception';
 import { CHAT_HISTORY_MAX_MESSAGES } from './constants/chat-history.constants';
-import { CHAT_SYSTEM_PROMPT } from './constants/chat-system-prompt.constants';
+import { createChatChain } from './utils/create-chat-chain';
+import { sleep } from './utils/sleep';
 
 @Injectable()
 export class LlmService {
@@ -41,7 +39,7 @@ export class LlmService {
 
   async chat(dto: ChatDto): Promise<ChatResult> {
     const { provider, sessionId, history, model } = this.prepare(dto);
-    const chain = this.createChain(model);
+    const chain = createChatChain(model);
     let result: string;
     try {
       result = await this.runWithRetry(() =>
@@ -60,7 +58,7 @@ export class LlmService {
 
   async *stream(dto: ChatDto): AsyncGenerator<string> {
     const { provider, sessionId, history, model } = this.prepare(dto);
-    const chain = this.createChain(model);
+    const chain = createChatChain(model);
     let fullResponse = '';
 
     try {
@@ -107,15 +105,6 @@ export class LlmService {
     return { provider, sessionId, history, model };
   }
 
-  private createChain(model: BaseChatModel) {
-    const prompt = ChatPromptTemplate.fromMessages<ChatChainInput>([
-      ['system', CHAT_SYSTEM_PROMPT],
-      ['placeholder', '{history}'],
-      ['human', '{prompt}'],
-    ]);
-    return prompt.pipe(model).pipe(new StringOutputParser());
-  }
-
   private getHistory(sessionId: string): BaseMessage[] {
     const history = this.histories.get(sessionId);
     if (!history) return [];
@@ -147,14 +136,9 @@ export class LlmService {
       } catch (error) {
         lastError = error;
         if (attempt === this.maxRetries) break;
-        await this.sleep(this.retryBaseDelayMs * 2 ** attempt);
+        await sleep(this.retryBaseDelayMs * 2 ** attempt);
       }
     }
     throw lastError;
-  }
-
-  private sleep(delayMs: number): Promise<void> {
-    if (delayMs <= 0) return Promise.resolve();
-    return new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }

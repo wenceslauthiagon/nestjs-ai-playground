@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Document } from '@langchain/core/documents';
 import type { EmbeddingsInterface } from '@langchain/core/embeddings';
-import { QdrantVectorStore, type QdrantFilter } from '@langchain/qdrant';
+import { QdrantVectorStore } from '@langchain/qdrant';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import { RAG_DOCUMENT_ID_METADATA_KEY } from './constants/rag-document-id-metadata-key.constants';
 import { RAG_SCROLL_PAGE_SIZE } from './constants/rag-scroll-page-size.constants';
+import { buildQdrantFilter } from './utils/build-qdrant-filter';
+import { isChunkMetadata } from './utils/is-chunk-metadata';
 import type { RagSearchFilter } from './interfaces/rag-search-filter.interface';
 import {
-  RagChunkMetadata,
   RagDocumentRecord,
   RagSearchMatch,
   RagVectorStore,
@@ -48,7 +49,7 @@ export class QdrantRagVectorStore implements RagVectorStore {
     if (!(await this.collectionExists())) return [];
     const matches = await this.createStore(
       embeddings,
-    ).similaritySearchWithScore(query, topK, this.buildFilter(filter));
+    ).similaritySearchWithScore(query, topK, buildQdrantFilter(filter));
     return matches.map(([document, score]) => ({ document, score }));
   }
 
@@ -69,7 +70,7 @@ export class QdrantRagVectorStore implements RagVectorStore {
       for (const point of page.points) {
         const payload = point.payload;
         const metadata = payload?.metadata;
-        if (!this.isChunkMetadata(metadata)) continue;
+        if (!isChunkMetadata(metadata)) continue;
 
         const current = documents.get(metadata.documentId);
         if (current) {
@@ -124,18 +125,6 @@ export class QdrantRagVectorStore implements RagVectorStore {
     return true;
   }
 
-  private buildFilter(filter?: RagSearchFilter): QdrantFilter | undefined {
-    if (!filter?.documentId) return undefined;
-    return {
-      must: [
-        {
-          key: RAG_DOCUMENT_ID_METADATA_KEY,
-          match: { value: filter.documentId },
-        },
-      ],
-    };
-  }
-
   private createStore(embeddings: EmbeddingsInterface): QdrantVectorStore {
     return new QdrantVectorStore(embeddings, {
       client: this.client,
@@ -147,19 +136,6 @@ export class QdrantRagVectorStore implements RagVectorStore {
     const collections = await this.client.getCollections();
     return collections.collections.some(
       (collection) => collection.name === this.collectionName,
-    );
-  }
-
-  private isChunkMetadata(value: unknown): value is RagChunkMetadata {
-    if (typeof value !== 'object' || value === null) return false;
-    const metadata = value as Partial<RagChunkMetadata>;
-    return (
-      typeof metadata.documentId === 'string' &&
-      typeof metadata.fileName === 'string' &&
-      typeof metadata.contentType === 'string' &&
-      typeof metadata.uploadedAt === 'string' &&
-      typeof metadata.chunkIndex === 'number' &&
-      typeof metadata.totalChunks === 'number'
     );
   }
 }

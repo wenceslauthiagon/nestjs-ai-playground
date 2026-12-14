@@ -1,25 +1,13 @@
-import { LogLevel, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-
-function resolveLogLevels(): LogLevel[] {
-  switch (process.env.LOG_LEVEL) {
-    case 'debug':
-      return ['error', 'warn', 'log', 'debug', 'verbose'];
-    case 'warn':
-      return ['error', 'warn'];
-    case 'error':
-      return ['error'];
-    default:
-      return ['error', 'warn', 'log'];
-  }
-}
+import { resolveLogLevels } from './common/utils/resolve-log-levels';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    logger: resolveLogLevels(),
+    logger: resolveLogLevels(process.env.LOG_LEVEL),
   });
 
   app.useGlobalPipes(

@@ -10,6 +10,7 @@ import { HealthService } from './health.service';
 import type { HealthReport } from './interfaces/health-report.interface';
 import type { LivenessReport } from './interfaces/liveness-report.interface';
 import { HEALTH_RESPONSE_EXAMPLES } from './constants/health-examples.constants';
+import { respondHealthReport } from './utils/respond-health-report';
 
 @ApiTags('Health')
 @Controller('health')
@@ -32,7 +33,7 @@ export class HealthController {
   async check(
     @Res({ passthrough: true }) response: Response,
   ): Promise<HealthReport> {
-    return this.respond(this.healthService.check(), response);
+    return respondHealthReport(this.healthService.check(), response);
   }
 
   @Get('ready')
@@ -49,7 +50,7 @@ export class HealthController {
   async ready(
     @Res({ passthrough: true }) response: Response,
   ): Promise<HealthReport> {
-    return this.respond(this.healthService.check(), response);
+    return respondHealthReport(this.healthService.check(), response);
   }
 
   @Get('live')
@@ -66,16 +67,5 @@ export class HealthController {
   })
   live(): LivenessReport {
     return this.healthService.liveness();
-  }
-
-  private async respond(
-    reportPromise: Promise<HealthReport>,
-    response: Response,
-  ): Promise<HealthReport> {
-    const report = await reportPromise;
-    response.status(
-      report.status === 'down' ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK,
-    );
-    return report;
   }
 }
