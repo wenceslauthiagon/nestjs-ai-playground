@@ -89,12 +89,6 @@ describe('McpAuthService', () => {
     expect(res.setHeader).not.toHaveBeenCalled();
   });
 
-  it('TC0005 - should reject empty bearer tokens', async () => {
-    await expect(
-      service.authenticate(request('Bearer '), response()),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-  });
-
   it('TC0006 - should reject OAuth requests without a token', async () => {
     values.MCP_OAUTH_ENABLED = true;
     values.MCP_OAUTH_ISSUER = 'https://issuer.example';

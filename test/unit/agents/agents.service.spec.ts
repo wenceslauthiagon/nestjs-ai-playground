@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { AIMessage, BaseMessage } from '@langchain/core/messages';
+import type { MessageContent } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { MemorySaver } from '@langchain/langgraph';
 import { AgentsService } from '../../../src/agents/agents.service';
@@ -10,6 +11,8 @@ import { RagService } from '../../../src/rag/rag.service';
 import { AGENT_CHECKPOINTER } from '../../../src/agents/agents.constants';
 import { ExternalProviderException } from '../../../src/common/exceptions/external-provider.exception';
 import type { AgentGraphRuntime } from '../../../src/agents/interfaces/agent-graph.interface';
+import { lastHumanMessage } from '../../../src/agents/utils/last-human-message';
+import { contentToString } from '../../../src/agents/utils/content-to-string';
 
 type ScriptItem = string | AIMessage | Error;
 
@@ -376,11 +379,7 @@ describe('AgentsService', () => {
   });
 
   it('TC0017 - should return an empty question when no human message exists', () => {
-    const target = service as unknown as {
-      lastHumanMessage(messages: BaseMessage[]): string;
-    };
-
-    expect(target.lastHumanMessage([])).toBe('');
+    expect(lastHumanMessage([])).toBe('');
   });
 
   it('TC0018 - should reuse checkpointed messages across runs', async () => {
@@ -443,6 +442,8 @@ describe('AgentsService', () => {
       stream: jest.fn(async () =>
         (async function* generate() {
           yield ['updates', {}];
+          yield ['updates', 'payload-invalido'];
+          yield ['custom', 'evento-invalido'];
           yield ['custom', { type: 'update', node: 'writer' }];
           yield ['custom', { type: 'token', node: 'writer', delta: '' }];
           yield ['custom', { type: 'token', node: 'writer', delta: 'oi' }];
@@ -471,13 +472,15 @@ describe('AgentsService', () => {
   });
 
   it('TC0022 - should handle non-string/non-array content', () => {
-    const target = service as unknown as {
-      contentToString(content: unknown): string;
-    };
+    const weirdContent = 42 as unknown as MessageContent;
 
-    expect(target.contentToString(42)).toBe('');
-    expect(target.contentToString(['a', { text: 'b' }, { text: 1 }])).toBe(
-      'ab',
-    );
+    expect(contentToString(weirdContent)).toBe('');
+    expect(
+      contentToString([
+        'a',
+        { text: 'b' },
+        { text: 1 },
+      ] as unknown as MessageContent),
+    ).toBe('ab');
   });
 });

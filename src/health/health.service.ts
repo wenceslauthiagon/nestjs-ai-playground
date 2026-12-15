@@ -10,6 +10,7 @@ import type { HealthCheckResult } from './interfaces/health-check-result.interfa
 import type { HealthReport } from './interfaces/health-report.interface';
 import type { LivenessReport } from './interfaces/liveness-report.interface';
 import { errorMessage } from '../common/utils/error-message';
+import { withTimeout } from './utils/with-timeout';
 
 @Injectable()
 export class HealthService {
@@ -84,7 +85,7 @@ export class HealthService {
       'HEALTH_DATABASE_TIMEOUT_MS',
     );
     try {
-      await this.withTimeout(this.database.pool.query('SELECT 1'), timeoutMs);
+      await withTimeout(this.database.pool.query('SELECT 1'), timeoutMs);
       return {
         status: 'up',
         latencyMs: Date.now() - startedAt,
@@ -109,10 +110,7 @@ export class HealthService {
       'HEALTH_VECTOR_STORE_TIMEOUT_MS',
     );
     try {
-      const healthy = await this.withTimeout(
-        this.vectorStore.ping(),
-        timeoutMs,
-      );
+      const healthy = await withTimeout(this.vectorStore.ping(), timeoutMs);
       return {
         status: healthy ? 'up' : 'down',
         latencyMs: Date.now() - startedAt,
@@ -125,24 +123,5 @@ export class HealthService {
         message: errorMessage(error, 'Unknown health check error'),
       };
     }
-  }
-
-  private withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error('Health check timed out')),
-        timeoutMs,
-      );
-      promise.then(
-        (value) => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        (error: unknown) => {
-          clearTimeout(timer);
-          reject(error instanceof Error ? error : new Error(String(error)));
-        },
-      );
-    });
   }
 }

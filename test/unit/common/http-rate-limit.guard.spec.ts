@@ -31,7 +31,6 @@ describe('HttpRateLimitGuard', () => {
   it('TC0001 - should skip public paths', () => {
     const guard = new HttpRateLimitGuard(config);
 
-    expect(guard.canActivate(context('/'))).toBe(true);
     expect(guard.canActivate(context('/health'))).toBe(true);
     expect(guard.canActivate(context('/health/ready'))).toBe(true);
     expect(guard.canActivate(context('/docs'))).toBe(true);

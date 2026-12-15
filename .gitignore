@@ -30,11 +30,7 @@ Thumbs.db
 *.sublime-workspace
 
 # IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+.vscode/
 
 # dotenv environment variable files (keep only the example)
 .env
@@ -42,8 +38,8 @@ Thumbs.db
 !.env.example
 
 # AI agent tools
-# Versioned on purpose: AGENTS.md and .opencode/skills/
-.opencode/node_modules/
+# AGENTS.md remains versioned; local agent configuration is not
+.opencode/
 .claude/settings.local.json
 # MCP config may contain tokens; remove this line only if it has no secrets
 .roo/mcp.json

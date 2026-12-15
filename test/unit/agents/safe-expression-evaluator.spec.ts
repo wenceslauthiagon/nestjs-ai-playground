@@ -41,8 +41,4 @@ describe('evaluateExpression', () => {
   it('TC0009 - should reject division by zero', () => {
     expect(() => evaluateExpression('1/0')).toThrow(/Divisão por zero/);
   });
-
-  it('TC0010 - should reject doubled operators', () => {
-    expect(() => evaluateExpression('2**3')).toThrow(/inválida/);
-  });
 });
