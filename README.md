@@ -449,7 +449,7 @@ O readiness mede de verdade:
 
 Resposta `200` para `up`/`degraded` e `503` quando qualquer check crítico fica `down`. O corpo inclui `status` agregado, `uptimeSeconds`, `timestamp` e o resultado individual com latência e mensagem.
 
-O `Dockerfile` é multi-stage (`deps` → `build` → `runtime`), possui `HEALTHCHECK` apontando para `/health/live` e o workflow `.github/workflows/ci.yml` executa lint, testes unitários com cobertura, e2e e build em cada push/PR.
+O `Dockerfile` é multi-stage (`deps` → `build` → `runtime`), possui `HEALTHCHECK` apontando para `/health/live`. O workflow `.github/workflows/ci.yml` roda em push (`main`/`develop`/tags) e PRs com jobs paralelos de lint + build, testes unitários com cobertura (artefato publicado) e e2e; ao final, a imagem Docker é validada e publicada no GHCR em pushes (tags de branch, SHA, versão semântica e `latest` na branch padrão), sem push em PRs.
 
 ### Persistência distribuída e auditoria
 

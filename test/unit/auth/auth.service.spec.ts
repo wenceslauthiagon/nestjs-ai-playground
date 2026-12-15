@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { jwtVerify } from 'jose';
@@ -6,7 +7,7 @@ import { AuthService } from '../../../src/auth/auth.service';
 import { AUTH } from '../../../src/auth/constants/auth.constants';
 import { TEST_CREDENTIALS } from '../../fixtures/auth-credentials.fixture';
 
-const SECRET = 'unit-test-secret-with-at-least-32-chars';
+const SECRET = randomBytes(32).toString('hex');
 
 describe('AuthService', () => {
   let service: AuthService;
