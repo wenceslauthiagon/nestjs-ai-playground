@@ -388,12 +388,20 @@ Use o MCP Inspector apontando para `http://localhost:3000/mcp` e selecione o tra
 ## 🧪 Testes
 
 ```powershell
-npm test -- --runInBand
-npm run test:e2e
-npm run test:cov
+npm test -- --runInBand   # unitários (test/unit, espelhando src/)
+npm run test:e2e          # ponta a ponta (test/e2e)
+npm run test:cov          # unitários com cobertura mínima de 100% de linhas
 npm run build
 npm run lint
 ```
+
+- **Unitários:** `test/unit/**`, espelhando a estrutura de `src/`, com providers mockados.
+- **E2E:** `test/e2e/**` sobe o `AppModule` completo com `test/e2e/support/create-e2e-app.ts`, que substitui Qdrant, PostgreSQL, LLM e checkpointer por mocks determinísticos, e `test/setup-e2e.ts`, que fixa `NODE_ENV=test`. Nenhum `.env` de teste é necessário: todas as variáveis têm default em `src/config/env.validation.ts` e os testes leem a configuração efetiva via `ConfigService`.
+- **Contrato OpenAPI:** `test/e2e/openapi-examples.e2e-spec.ts` garante que toda resposta documentada no Swagger (sucesso e erro) tenha exemplo.
+
+### Documentação Swagger
+
+O documento OpenAPI é gerado no bootstrap (`src/main.ts`) e servido em `/docs`. Cada operação documenta os casos de sucesso (`200`/`201`, além do `204` sem corpo) e os erros reais da API (`400`, `401`, `404`, `413`, `429`, `500`, `503`) com exemplos de corpo. Quando dois erros diferentes compartilham o mesmo status (ex.: `503` do vector store e do provider LLM em `/rag/query`), o Swagger exibe exemplos nomeados para cada um.
 
 O projeto possui Jest para unitários e e2e, Swagger em `/docs` e filtro global para padronizar erros HTTP.
 

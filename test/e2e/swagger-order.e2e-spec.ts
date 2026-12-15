@@ -1,35 +1,28 @@
-import { Test } from '@nestjs/testing';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { MemorySaver } from '@langchain/langgraph';
-import { AppModule } from '../../src/app.module';
-import { LlmService } from '../../src/llm/llm.service';
-import { RAG_VECTOR_STORE } from '../../src/rag/rag-vector-store.interface';
-import { RAG_DOCUMENT_METADATA_REPOSITORY } from '../../src/rag/interfaces/rag-document-metadata-repository.interface';
-import { AGENT_CHECKPOINTER } from '../../src/agents/agents.constants';
+import { createE2eApp } from './support/create-e2e-app';
 
-it('keeps health routes last in the OpenAPI document', async () => {
-  const moduleFixture = await Test.createTestingModule({
-    imports: [AppModule],
-  })
-    .overrideProvider(LlmService)
-    .useValue({ getChatModel: jest.fn(), getEmbeddings: jest.fn() })
-    .overrideProvider(RAG_VECTOR_STORE)
-    .useValue({})
-    .overrideProvider(RAG_DOCUMENT_METADATA_REPOSITORY)
-    .useValue({})
-    .overrideProvider(AGENT_CHECKPOINTER)
-    .useValue(new MemorySaver())
-    .compile();
-  const app = moduleFixture.createNestApplication();
-  await app.init();
+describe('OpenAPI document (e2e)', () => {
+  it('keeps the health routes as the trailing block', async () => {
+    const { app } = await createE2eApp();
 
-  const document = SwaggerModule.createDocument(
-    app,
-    new DocumentBuilder().build(),
-  );
-  const paths = Object.keys(document.paths);
+    try {
+      const document = SwaggerModule.createDocument(
+        app,
+        new DocumentBuilder().build(),
+      );
+      const paths = Object.keys(document.paths);
+      const firstHealthIndex = paths.findIndex((path) =>
+        path.startsWith('/health'),
+      );
 
-  expect(paths[paths.length - 1]).toMatch(/^\/health/);
-
-  await app.close();
+      expect(firstHealthIndex).toBeGreaterThan(-1);
+      expect(
+        paths
+          .slice(firstHealthIndex)
+          .every((path) => path.startsWith('/health')),
+      ).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
 });

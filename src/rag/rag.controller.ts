@@ -63,6 +63,7 @@ export class RagController {
     'payloadTooLarge',
     'tooManyRequests',
     'serviceUnavailable',
+    'llmUpstream',
     'internal',
   )
   @UseInterceptors(RagUploadInterceptor)
