@@ -36,12 +36,11 @@ describe('HTTP API (e2e)', () => {
 
   it('TC0001 - POST /auth/login returns a JWT for the default user', async () => {
     const config = context.app.get(ConfigService);
+    const username = config.getOrThrow<string>('AUTH_USER_USERNAME');
+    const password = config.getOrThrow<string>('AUTH_USER_PASSWORD');
     const response = await request(context.app.getHttpServer())
       .post('/auth/login')
-      .send({
-        username: config.getOrThrow<string>('AUTH_USER_USERNAME'),
-        password: config.getOrThrow<string>('AUTH_USER_PASSWORD'),
-      })
+      .send({ username, password })
       .expect(200);
 
     expect(response.body).toMatchObject({
@@ -53,13 +52,11 @@ describe('HTTP API (e2e)', () => {
 
   it('TC0002 - POST /auth/login rejects invalid credentials', async () => {
     const config = context.app.get(ConfigService);
+    const username = config.getOrThrow<string>('AUTH_USER_USERNAME');
 
     await request(context.app.getHttpServer())
       .post('/auth/login')
-      .send({
-        username: config.getOrThrow<string>('AUTH_USER_USERNAME'),
-        password: 'definitely-wrong-password',
-      })
+      .send({ username: `${username}-unknown`, password: username })
       .expect(401);
   });
 

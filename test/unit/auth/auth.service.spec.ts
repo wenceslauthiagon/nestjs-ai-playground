@@ -4,6 +4,7 @@ import { jwtVerify } from 'jose';
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from '../../../src/auth/auth.service';
 import { AUTH } from '../../../src/auth/constants/auth.constants';
+import { TEST_CREDENTIALS } from '../../fixtures/auth-credentials.fixture';
 
 const SECRET = 'unit-test-secret-with-at-least-32-chars';
 
@@ -13,8 +14,8 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     values = {
-      AUTH_USER_USERNAME: 'admin',
-      AUTH_USER_PASSWORD: 'admin123',
+      AUTH_USER_USERNAME: TEST_CREDENTIALS.username,
+      AUTH_USER_PASSWORD: TEST_CREDENTIALS.password,
       AUTH_JWT_SECRET: SECRET,
       AUTH_JWT_EXPIRES_IN: '1h',
     };
@@ -39,10 +40,7 @@ describe('AuthService', () => {
   });
 
   it('TC0001 - should issue a verifiable JWT for valid credentials', async () => {
-    const result = await service.login({
-      username: 'admin',
-      password: 'admin123',
-    });
+    const result = await service.login(TEST_CREDENTIALS);
 
     expect(result.tokenType).toBe('Bearer');
     expect(result.expiresIn).toBe('1h');
@@ -52,24 +50,27 @@ describe('AuthService', () => {
       new TextEncoder().encode(SECRET),
       { issuer: AUTH.jwt.issuer, algorithms: [AUTH.jwt.algorithm] },
     );
-    expect(verified.payload.sub).toBe('admin');
+    expect(verified.payload.sub).toBe(TEST_CREDENTIALS.username);
     expect(verified.payload.exp).toBeGreaterThan(verified.payload.iat ?? 0);
   });
 
   it('TC0002 - should reject an invalid username or password', async () => {
     await expect(
-      service.login({ username: 'admin', password: 'wrong' }),
+      service.login({
+        username: TEST_CREDENTIALS.username,
+        password: `${TEST_CREDENTIALS.password}-wrong`,
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(
-      service.login({ username: 'other', password: 'admin123' }),
+      service.login({
+        username: `${TEST_CREDENTIALS.username}-other`,
+        password: TEST_CREDENTIALS.password,
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('TC0003 - should verify only tokens signed by this service', async () => {
-    const { accessToken } = await service.login({
-      username: 'admin',
-      password: 'admin123',
-    });
+    const { accessToken } = await service.login(TEST_CREDENTIALS);
 
     await expect(service.verifyToken(accessToken)).resolves.toBeUndefined();
     await expect(service.verifyToken('invalid-token')).rejects.toThrow();
