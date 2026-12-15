@@ -51,6 +51,7 @@ export class AgentsController {
     'badRequest',
     'unauthorized',
     'tooManyRequests',
+    'llmUpstream',
     'internal',
   )
   async run(

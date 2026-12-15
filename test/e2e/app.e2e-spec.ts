@@ -1,97 +1,73 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
-import { App } from 'supertest/types';
-import { MemorySaver } from '@langchain/langgraph';
-import { AppModule } from '../../src/app.module';
-import { LlmService } from '../../src/llm/llm.service';
-import { RAG_VECTOR_STORE } from '../../src/rag/rag-vector-store.interface';
-import { RAG_DOCUMENT_METADATA_REPOSITORY } from '../../src/rag/interfaces/rag-document-metadata-repository.interface';
-import { AGENT_CHECKPOINTER } from '../../src/agents/agents.constants';
+import { createE2eApp } from './support/create-e2e-app';
+import { login } from './support/login';
 
 describe('HTTP API (e2e)', () => {
-  let app: INestApplication<App>;
-  let llmService: {
-    chat: jest.Mock;
-    stream: jest.Mock;
-    getChatModel: jest.Mock;
-    getEmbeddings: jest.Mock;
-  };
-  let vectorStore: {
-    addChunks: jest.Mock;
-    search: jest.Mock;
-    listDocuments: jest.Mock;
-    deleteDocument: jest.Mock;
-    ping: jest.Mock;
-  };
-  let metadataRepository: {
-    save: jest.Mock;
-    list: jest.Mock;
-    delete: jest.Mock;
-  };
+  let context: Awaited<ReturnType<typeof createE2eApp>>;
+  let token: string;
 
   beforeEach(async () => {
-    llmService = {
-      chat: jest.fn().mockResolvedValue({
-        provider: 'gemini',
-        sessionId: 'e2e-session',
-        result: 'e2e answer',
-      }),
-      stream: jest.fn(),
-      getChatModel: jest.fn(),
-      getEmbeddings: jest.fn(() => ({})),
-    };
-    vectorStore = {
-      addChunks: jest.fn().mockResolvedValue(undefined),
-      search: jest.fn().mockResolvedValue([]),
-      listDocuments: jest.fn().mockResolvedValue([]),
-      deleteDocument: jest.fn().mockResolvedValue(true),
-      ping: jest.fn().mockResolvedValue(true),
-    };
-    metadataRepository = {
-      save: jest.fn().mockResolvedValue(undefined),
-      list: jest.fn().mockResolvedValue([]),
-      delete: jest.fn().mockResolvedValue(true),
-    };
-
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(LlmService)
-      .useValue(llmService)
-      .overrideProvider(RAG_VECTOR_STORE)
-      .useValue(vectorStore)
-      .overrideProvider(RAG_DOCUMENT_METADATA_REPOSITORY)
-      .useValue(metadataRepository)
-      .overrideProvider(AGENT_CHECKPOINTER)
-      .useValue(new MemorySaver())
-      .compile();
-
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
-    await app.init();
+    context = await createE2eApp();
+    token = await login(context.app);
   });
 
   afterEach(async () => {
-    await app.close();
+    await context.app.close();
   });
 
-  it('TC0001 - GET / returns the hello world message', async () => {
-    await request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  function getAuthorized(path: string) {
+    return request(context.app.getHttpServer())
+      .get(path)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
+  function postAuthorized(path: string) {
+    return request(context.app.getHttpServer())
+      .post(path)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
+  function deleteAuthorized(path: string) {
+    return request(context.app.getHttpServer())
+      .delete(path)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
+  it('TC0001 - POST /auth/login returns a JWT for the default user', async () => {
+    const config = context.app.get(ConfigService);
+    const username = config.getOrThrow<string>('AUTH_USER_USERNAME');
+    const password = config.getOrThrow<string>('AUTH_USER_PASSWORD');
+    const response = await request(context.app.getHttpServer())
+      .post('/auth/login')
+      .send({ username, password })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      tokenType: 'Bearer',
+      expiresIn: config.getOrThrow<string>('AUTH_JWT_EXPIRES_IN'),
+    });
+    expect(typeof response.body.accessToken).toBe('string');
   });
 
-  it('TC0002 - POST /chat returns a JSON answer', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/chat')
+  it('TC0002 - POST /auth/login rejects invalid credentials', async () => {
+    const config = context.app.get(ConfigService);
+    const username = config.getOrThrow<string>('AUTH_USER_USERNAME');
+
+    await request(context.app.getHttpServer())
+      .post('/auth/login')
+      .send({ username: `${username}-unknown`, password: username })
+      .expect(401);
+  });
+
+  it('TC0003 - protected endpoints reject requests without a token', async () => {
+    await request(context.app.getHttpServer())
+      .get('/rag/documents')
+      .expect(401);
+  });
+
+  it('TC0004 - POST /chat returns a JSON answer', async () => {
+    const response = await postAuthorized('/chat')
       .send({ prompt: 'hello' })
       .expect(201);
 
@@ -102,24 +78,22 @@ describe('HTTP API (e2e)', () => {
     });
   });
 
-  it('TC0003 - POST /chat validates the payload', async () => {
-    await request(app.getHttpServer()).post('/chat').send({}).expect(400);
+  it('TC0005 - POST /chat validates the payload', async () => {
+    await postAuthorized('/chat').send({}).expect(400);
   });
 
-  it('TC0004 - POST /rag/documents requires a file', async () => {
-    await request(app.getHttpServer()).post('/rag/documents').expect(400);
+  it('TC0006 - POST /rag/documents requires a file', async () => {
+    await postAuthorized('/rag/documents').expect(400);
   });
 
-  it('TC0005 - POST /rag/documents rejects unsupported formats', async () => {
-    await request(app.getHttpServer())
-      .post('/rag/documents')
+  it('TC0007 - POST /rag/documents rejects unsupported formats', async () => {
+    await postAuthorized('/rag/documents')
       .attach('file', Buffer.from('binary'), 'file.exe')
       .expect(400);
   });
 
-  it('TC0006 - POST /rag/documents ingests a text file', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/rag/documents')
+  it('TC0008 - POST /rag/documents ingests a text file', async () => {
+    const response = await postAuthorized('/rag/documents')
       .attach('file', Buffer.from('conteudo de teste'), 'notes.txt')
       .expect(201);
 
@@ -127,13 +101,12 @@ describe('HTTP API (e2e)', () => {
       fileName: 'notes.txt',
       chunkCount: 1,
     });
-    expect(vectorStore.addChunks).toHaveBeenCalled();
-    expect(metadataRepository.save).toHaveBeenCalled();
+    expect(context.vectorStore.addChunks).toHaveBeenCalled();
+    expect(context.metadataRepository.save).toHaveBeenCalled();
   });
 
-  it('TC0007 - POST /rag/query answers without sources when nothing is indexed', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/rag/query')
+  it('TC0009 - POST /rag/query answers without sources when nothing is indexed', async () => {
+    const response = await postAuthorized('/rag/query')
       .send({ question: 'qual a politica?' })
       .expect(201);
 
@@ -141,10 +114,8 @@ describe('HTTP API (e2e)', () => {
     expect(response.body.answer).toContain('Não encontrei');
   });
 
-  it('TC0008 - GET /agents/graph returns the Mermaid diagram', async () => {
-    const response = await request(app.getHttpServer())
-      .get('/agents/graph')
-      .expect(200);
+  it('TC0010 - GET /agents/graph returns the Mermaid diagram', async () => {
+    const response = await getAuthorized('/agents/graph').expect(200);
 
     expect(response.body).toEqual({
       format: 'mermaid',
@@ -152,21 +123,20 @@ describe('HTTP API (e2e)', () => {
     });
   });
 
-  it('TC0009 - POST /ai/generate keeps the legacy endpoint working', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/ai/generate')
+  it('TC0011 - POST /ai/generate keeps the legacy endpoint working', async () => {
+    const response = await postAuthorized('/ai/generate')
       .send({ prompt: 'hello' })
       .expect(201);
 
     expect(response.body).toEqual({ provider: 'gemini', result: 'e2e answer' });
   });
 
-  it('TC0010 - GET /mcp rejects unsupported methods', async () => {
-    await request(app.getHttpServer()).get('/mcp').expect(405);
+  it('TC0012 - GET /mcp rejects unsupported methods', async () => {
+    await request(context.app.getHttpServer()).get('/mcp').expect(405);
   });
 
-  it('TC0011 - GET /health reports dependency status', async () => {
-    const response = await request(app.getHttpServer())
+  it('TC0013 - GET /health reports dependency status', async () => {
+    const response = await request(context.app.getHttpServer())
       .get('/health')
       .expect(200);
 
@@ -176,12 +146,69 @@ describe('HTTP API (e2e)', () => {
     expect(typeof response.body.uptimeSeconds).toBe('number');
   });
 
-  it('TC0012 - GET /health/live skips dependency calls', async () => {
-    const response = await request(app.getHttpServer())
+  it('TC0014 - GET /health/live skips dependency calls', async () => {
+    const response = await request(context.app.getHttpServer())
       .get('/health/live')
       .expect(200);
 
     expect(response.body).toMatchObject({ status: 'up' });
-    expect(vectorStore.ping).not.toHaveBeenCalled();
+    expect(context.vectorStore.ping).not.toHaveBeenCalled();
+  });
+
+  it('TC0015 - protected endpoints reject malformed tokens', async () => {
+    await request(context.app.getHttpServer())
+      .get('/rag/documents')
+      .set('Authorization', 'Bearer not-a-jwt')
+      .expect(401);
+  });
+
+  it('TC0016 - GET /rag/documents lists indexed documents', async () => {
+    const documents = [
+      {
+        documentId: '3f1d2c9a-0000-4000-8000-000000000000',
+        fileName: 'notes.txt',
+        contentType: 'text/plain',
+        uploadedAt: '2026-01-01T00:00:00.000Z',
+        chunkCount: 1,
+      },
+    ];
+    context.metadataRepository.list.mockResolvedValue(documents);
+
+    const response = await getAuthorized('/rag/documents').expect(200);
+
+    expect(response.body).toEqual(documents);
+  });
+
+  it('TC0017 - DELETE /rag/documents/:documentId deletes or reports missing documents', async () => {
+    await deleteAuthorized(
+      '/rag/documents/3f1d2c9a-0000-4000-8000-000000000000',
+    ).expect(204);
+
+    context.vectorStore.deleteDocument.mockResolvedValue(false);
+    context.metadataRepository.delete.mockResolvedValue(false);
+
+    await deleteAuthorized(
+      '/rag/documents/3f1d2c9a-0000-4000-8000-000000000001',
+    ).expect(404);
+  });
+
+  it('TC0018 - DELETE /rag/documents/:documentId validates the UUID', async () => {
+    await deleteAuthorized('/rag/documents/not-a-uuid').expect(400);
+  });
+
+  it('TC0019 - POST /chat streams SSE events when stream is enabled', async () => {
+    context.llmService.stream.mockImplementation(async function* generate() {
+      yield 'olá';
+    });
+
+    const response = await postAuthorized('/chat')
+      .send({ prompt: 'hello', stream: true })
+      .expect(201);
+
+    expect(response.headers['content-type']).toContain('text/event-stream');
+    expect(response.text).toContain('event: session');
+    expect(response.text).toContain('event: message');
+    expect(response.text).toContain('"delta":"olá"');
+    expect(response.text).toContain('event: done');
   });
 });

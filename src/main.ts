@@ -1,25 +1,13 @@
-import { LogLevel, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-
-function resolveLogLevels(): LogLevel[] {
-  switch (process.env.LOG_LEVEL) {
-    case 'debug':
-      return ['error', 'warn', 'log', 'debug', 'verbose'];
-    case 'warn':
-      return ['error', 'warn'];
-    case 'error':
-      return ['error'];
-    default:
-      return ['error', 'warn', 'log'];
-  }
-}
+import { resolveLogLevels } from './common/utils/resolve-log-levels';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    logger: resolveLogLevels(),
+    logger: resolveLogLevels(process.env.LOG_LEVEL),
   });
 
   app.useGlobalPipes(
@@ -36,7 +24,7 @@ async function bootstrap() {
       [
         'Playground modular de IA com LangChain, RAG, LangGraph e MCP.',
         '',
-        '**Autenticação:** quando `API_KEY` está definida no `.env`, envie `Authorization: Bearer <API_KEY>` ou `X-API-Key: <API_KEY>` para os endpoints protegidos. Não existe endpoint de login/token: a própria API key configurada é a credencial. Rotas públicas: `/`, `/health*` e `/docs`.',
+        '**Autenticação:** faça `POST /auth/login` com o usuário configurado em `AUTH_USER_USERNAME`/`AUTH_USER_PASSWORD` para obter um JWT (expiração de `AUTH_JWT_EXPIRES_IN`, padrão 1h) e envie `Authorization: Bearer <token>` nos endpoints protegidos. Rotas públicas: `/auth/login`, `/health*` e `/docs`.',
         '',
         '**MCP:** o servidor Model Context Protocol é exposto fora do Swagger em `MCP_HTTP_PATH` (padrão `/mcp`), com autenticação própria (`MCP_API_KEY` ou OAuth via JWKS externo).',
       ].join('\n'),
@@ -45,9 +33,9 @@ async function bootstrap() {
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',
-      bearerFormat: 'API_KEY',
+      bearerFormat: 'JWT',
       description:
-        'API key estática configurada em API_KEY no .env (sem emissão de token).',
+        'JWT obtido em POST /auth/login (válido por AUTH_JWT_EXPIRES_IN, padrão 1h).',
     })
     .build();
 

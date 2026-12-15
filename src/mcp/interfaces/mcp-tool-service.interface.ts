@@ -1,4 +1,7 @@
-import type { ChatProvider } from '../../llm/interfaces/chat-provider.type';
+import type { McpChatToolArgs } from './mcp-chat-tool-args.interface';
+import type { McpRagSearchToolArgs } from './mcp-rag-search-tool-args.interface';
+import type { McpRagIngestToolArgs } from './mcp-rag-ingest-tool-args.interface';
+import type { McpRunAgentToolArgs } from './mcp-run-agent-tool-args.interface';
 
 export interface McpToolResult {
   [key: string]: unknown;
@@ -8,22 +11,8 @@ export interface McpToolResult {
 }
 
 export interface McpToolService {
-  chat(args: {
-    prompt: string;
-    sessionId?: string;
-    provider?: ChatProvider;
-    model?: string;
-  }): Promise<McpToolResult>;
-  ragSearch(args: { question: string; topK?: number }): Promise<McpToolResult>;
-  ragIngest(args: {
-    fileName: string;
-    contentType: string;
-    content: string;
-  }): Promise<McpToolResult>;
-  runAgent(args: {
-    input: string;
-    threadId: string;
-    provider?: ChatProvider;
-    model?: string;
-  }): Promise<McpToolResult>;
+  chat(args: McpChatToolArgs): Promise<McpToolResult>;
+  ragSearch(args: McpRagSearchToolArgs): Promise<McpToolResult>;
+  ragIngest(args: McpRagIngestToolArgs): Promise<McpToolResult>;
+  runAgent(args: McpRunAgentToolArgs): Promise<McpToolResult>;
 }

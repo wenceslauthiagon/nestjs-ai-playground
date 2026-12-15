@@ -4,11 +4,14 @@ import { RagService } from '../rag/rag.service';
 import { AgentsService } from '../agents/agents.service';
 import { errorMessage } from '../common/utils/error-message';
 import { errorStack } from '../common/utils/error-stack';
-import type { ChatProvider } from '../llm/interfaces/chat-provider.type';
 import type {
   McpToolResult,
   McpToolService,
 } from './interfaces/mcp-tool-service.interface';
+import type { McpChatToolArgs } from './interfaces/mcp-chat-tool-args.interface';
+import type { McpRagSearchToolArgs } from './interfaces/mcp-rag-search-tool-args.interface';
+import type { McpRagIngestToolArgs } from './interfaces/mcp-rag-ingest-tool-args.interface';
+import type { McpRunAgentToolArgs } from './interfaces/mcp-run-agent-tool-args.interface';
 
 @Injectable()
 export class McpToolAdapter implements McpToolService {
@@ -20,12 +23,7 @@ export class McpToolAdapter implements McpToolService {
     private readonly agentsService: AgentsService,
   ) {}
 
-  async chat(args: {
-    prompt: string;
-    sessionId?: string;
-    provider?: ChatProvider;
-    model?: string;
-  }): Promise<McpToolResult> {
+  async chat(args: McpChatToolArgs): Promise<McpToolResult> {
     try {
       const result = await this.llmService.chat({
         prompt: args.prompt,
@@ -45,10 +43,7 @@ export class McpToolAdapter implements McpToolService {
     }
   }
 
-  async ragSearch(args: {
-    question: string;
-    topK?: number;
-  }): Promise<McpToolResult> {
+  async ragSearch(args: McpRagSearchToolArgs): Promise<McpToolResult> {
     try {
       const result = await this.ragService.query({
         question: args.question,
@@ -63,11 +58,7 @@ export class McpToolAdapter implements McpToolService {
     }
   }
 
-  async ragIngest(args: {
-    fileName: string;
-    contentType: string;
-    content: string;
-  }): Promise<McpToolResult> {
+  async ragIngest(args: McpRagIngestToolArgs): Promise<McpToolResult> {
     try {
       const file = {
         originalname: args.fileName,
@@ -94,12 +85,7 @@ export class McpToolAdapter implements McpToolService {
     }
   }
 
-  async runAgent(args: {
-    input: string;
-    threadId: string;
-    provider?: ChatProvider;
-    model?: string;
-  }): Promise<McpToolResult> {
+  async runAgent(args: McpRunAgentToolArgs): Promise<McpToolResult> {
     try {
       const result = await this.agentsService.run({
         input: args.input,

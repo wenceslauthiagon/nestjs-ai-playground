@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CHAT_PROVIDERS } from '../llm/constants/chat-providers.constants';
+import type { Environment } from './interfaces/environment.type';
 
 const optionalUrl = z.preprocess(
   (value: unknown) => (value === '' ? undefined : value),
@@ -75,7 +76,13 @@ export const envSchema = z
       .default('/.well-known/oauth-protected-resource'),
     MCP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
     MCP_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
-    API_KEY: z.string().optional(),
+    AUTH_JWT_SECRET: z
+      .string()
+      .min(32)
+      .default('dev-only-jwt-secret-change-me-0123456789'),
+    AUTH_JWT_EXPIRES_IN: z.string().min(1).default('1h'),
+    AUTH_USER_USERNAME: z.string().min(1).default('admin'),
+    AUTH_USER_PASSWORD: z.string().min(1).default('admin123'),
     HTTP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
     HTTP_RATE_LIMIT_WINDOW_MS: z.coerce
       .number()
@@ -118,70 +125,6 @@ export const envSchema = z
       .string()
       .min(1)
       .default('nestjs-ai-playground'),
-    ERROR_DEFAULT_STATUS: z.coerce
-      .number()
-      .int()
-      .min(400)
-      .max(599)
-      .default(500),
-    ERROR_DEFAULT_MESSAGE: z
-      .string()
-      .min(1)
-      .default('Ocorreu um erro interno. Tente novamente mais tarde.'),
-    ERROR_INTERNAL_NAME: z.string().min(1).default('InternalServerError'),
-    ERROR_BAD_REQUEST_STATUS: z.coerce.number().int().default(400),
-    ERROR_BAD_REQUEST_NAME: z.string().min(1).default('BadRequest'),
-    ERROR_UNAUTHORIZED_STATUS: z.coerce.number().int().default(401),
-    ERROR_UNAUTHORIZED_NAME: z.string().min(1).default('Unauthorized'),
-    ERROR_FORBIDDEN_STATUS: z.coerce.number().int().default(403),
-    ERROR_FORBIDDEN_NAME: z.string().min(1).default('Forbidden'),
-    ERROR_NOT_FOUND_STATUS: z.coerce.number().int().default(404),
-    ERROR_NOT_FOUND_NAME: z.string().min(1).default('NotFound'),
-    ERROR_CONFLICT_STATUS: z.coerce.number().int().default(409),
-    ERROR_CONFLICT_NAME: z.string().min(1).default('Conflict'),
-    ERROR_UNPROCESSABLE_STATUS: z.coerce.number().int().default(422),
-    ERROR_UNPROCESSABLE_NAME: z.string().min(1).default('UnprocessableEntity'),
-    ERROR_TOO_MANY_REQUESTS_STATUS: z.coerce.number().int().default(429),
-    ERROR_TOO_MANY_REQUESTS_NAME: z.string().min(1).default('TooManyRequests'),
-    ERROR_SERVICE_UNAVAILABLE_STATUS: z.coerce.number().int().default(503),
-    ERROR_SERVICE_UNAVAILABLE_NAME: z
-      .string()
-      .min(1)
-      .default('ServiceUnavailable'),
-    ERROR_LLM_UPSTREAM_STATUS: z.coerce.number().int().default(503),
-    ERROR_LLM_UPSTREAM_NAME: z
-      .string()
-      .min(1)
-      .default('LlmProviderUnavailable'),
-    ERROR_LLM_UPSTREAM_MESSAGE: z
-      .string()
-      .min(1)
-      .default('O provedor de IA está temporariamente indisponível.'),
-    ERROR_POSTGRES_UNIQUE_STATUS: z.coerce.number().int().default(409),
-    ERROR_POSTGRES_UNIQUE_MESSAGE: z
-      .string()
-      .min(1)
-      .default('Já existe um registro com esses dados.'),
-    ERROR_POSTGRES_FOREIGN_KEY_STATUS: z.coerce.number().int().default(409),
-    ERROR_POSTGRES_FOREIGN_KEY_MESSAGE: z
-      .string()
-      .min(1)
-      .default('A operação viola uma relação entre registros.'),
-    ERROR_POSTGRES_NOT_NULL_STATUS: z.coerce.number().int().default(400),
-    ERROR_POSTGRES_NOT_NULL_MESSAGE: z
-      .string()
-      .min(1)
-      .default('Faltam dados obrigatórios para concluir a operação.'),
-    ERROR_POSTGRES_TRANSACTION_STATUS: z.coerce.number().int().default(409),
-    ERROR_POSTGRES_TRANSACTION_MESSAGE: z
-      .string()
-      .min(1)
-      .default('A operação conflitou com outra transação. Tente novamente.'),
-    ERROR_POSTGRES_UNAVAILABLE_STATUS: z.coerce.number().int().default(503),
-    ERROR_POSTGRES_UNAVAILABLE_MESSAGE: z
-      .string()
-      .min(1)
-      .default('O armazenamento está temporariamente indisponível.'),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   })
   .refine((config) => config.RAG_CHUNK_OVERLAP < config.RAG_CHUNK_SIZE, {
@@ -204,8 +147,6 @@ export const envSchema = z
       path: ['MCP_OAUTH_ENABLED'],
     },
   );
-
-export type Environment = z.infer<typeof envSchema>;
 
 export function validateEnvironment(
   config: Record<string, unknown>,

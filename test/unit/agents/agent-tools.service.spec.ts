@@ -23,7 +23,7 @@ describe('AgentToolsService', () => {
       query: jest.fn().mockResolvedValue({ answer: 'rag', sources: [] }),
     };
     service = new AgentToolsService(ragService as unknown as RagService);
-    tools = service.createTools();
+    tools = service.createTools() as unknown as InvokableTool[];
   });
 
   afterEach(() => {

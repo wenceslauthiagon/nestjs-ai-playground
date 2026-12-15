@@ -33,6 +33,7 @@ O código segue separação por features, Injeção de Dependências e contratos
 
 ```text
 src/
+├── auth/              # Login com usuário padrão e JWT (1h)
 ├── ai/                # API legado /ai/generate + guardrails de prompt
 ├── llm/               # LangChain, providers, retries e endpoint /chat
 ├── rag/               # Chunking, ingestão, consulta e Qdrant
@@ -151,7 +152,10 @@ npm run start:dev
 | `RAG_MIN_SCORE` | `0` | Score mínimo para manter um trecho |
 | `RAG_RERANK_VECTOR_WEIGHT` | `0.5` | Peso do score vetorial no rerank |
 | `RAG_MAX_FILE_SIZE_MB` | `10` | Limite de upload |
-| `API_KEY` | — | Protege a API via `Authorization: Bearer` ou `X-API-Key` |
+| `AUTH_USER_USERNAME` | `admin` | Usuário do login padrão |
+| `AUTH_USER_PASSWORD` | `admin123` | Senha do login padrão |
+| `AUTH_JWT_SECRET` | valor de dev | Segredo de assinatura do JWT (mín. 32 chars) |
+| `AUTH_JWT_EXPIRES_IN` | `1h` | Expiração do token emitido |
 | `HTTP_RATE_LIMIT_MAX` | `120` | Requisições por janela e endereço |
 | `HTTP_RATE_LIMIT_WINDOW_MS` | `60000` | Tamanho da janela do rate limit |
 | `LLM_MAX_RETRIES` | `2` | Tentativas extras em falhas transitórias |
@@ -169,21 +173,26 @@ npm run start:dev
 | `LANGSMITH_API_KEY` | — | Chave do LangSmith |
 | `LANGSMITH_PROJECT` | `nestjs-ai-playground` | Projeto de tracing |
 
-Quando `API_KEY` está definida, apenas `/`, `/health` e `/docs` permanecem públicos.
+Rotas públicas: `/auth/login`, `/health*` e `/docs`.
 
 ### Autenticação
 
-Não há endpoint de login nem emissão de token: a credencial é a própria `API_KEY` configurada no `.env`.
+A autenticação é feita com o usuário padrão configurado em `AUTH_USER_USERNAME`/`AUTH_USER_PASSWORD` (no `.env.example` vêm `admin`/`admin123` para facilitar o primeiro teste). O login emite um **JWT com expiração de 1h** (`AUTH_JWT_EXPIRES_IN`), assinado com `AUTH_JWT_SECRET`.
 
 ```powershell
-$env:API_KEY="sua-chave"
+# 1) Login
+$token = (curl -X POST http://localhost:3000/auth/login `
+  -H "Content-Type: application/json" `
+  -d '{"username":"admin","password":"admin123"}' | ConvertFrom-Json).accessToken
+
+# 2) Uso do token
 curl -X POST http://localhost:3000/chat `
-  -H "Authorization: Bearer sua-chave" `
+  -H "Authorization: Bearer $token" `
   -H "Content-Type: application/json" `
   -d '{"prompt":"Olá"}'
 ```
 
-Também é aceito o header `X-API-Key: sua-chave`. Sem `API_KEY` configurada, a API fica aberta (apenas para desenvolvimento). O Swagger em `/docs` reflete o esquema `bearer` e cada endpoint protegido exibe o cadeado. O MCP tem autenticação própria (`MCP_API_KEY` ou OAuth via JWKS externo), documentada na seção MCP.
+Resposta do login: `{ "accessToken": "...", "tokenType": "Bearer", "expiresIn": "1h" }`. O Swagger em `/docs` reflete o esquema `bearer` e cada endpoint protegido exibe o cadeado. **Troque o usuário, a senha e o segredo em qualquer ambiente real.** O MCP tem autenticação própria (`MCP_API_KEY` ou OAuth via JWKS externo), documentada na seção MCP.
 
 ---
 
@@ -379,20 +388,28 @@ Use o MCP Inspector apontando para `http://localhost:3000/mcp` e selecione o tra
 ## 🧪 Testes
 
 ```powershell
-npm test -- --runInBand
-npm run test:e2e
-npm run test:cov
+npm test -- --runInBand   # unitários (test/unit, espelhando src/)
+npm run test:e2e          # ponta a ponta (test/e2e)
+npm run test:cov          # unitários com cobertura mínima de 100% de linhas
 npm run build
 npm run lint
 ```
+
+- **Unitários:** `test/unit/**`, espelhando a estrutura de `src/`, com providers mockados.
+- **E2E:** `test/e2e/**` sobe o `AppModule` completo com `test/e2e/support/create-e2e-app.ts`, que substitui Qdrant, PostgreSQL, LLM e checkpointer por mocks determinísticos, e `test/setup-e2e.ts`, que fixa `NODE_ENV=test`. Nenhum `.env` de teste é necessário: todas as variáveis têm default em `src/config/env.validation.ts` e os testes leem a configuração efetiva via `ConfigService`.
+- **Contrato OpenAPI:** `test/e2e/openapi-examples.e2e-spec.ts` garante que toda resposta documentada no Swagger (sucesso e erro) tenha exemplo.
+
+### Documentação Swagger
+
+O documento OpenAPI é gerado no bootstrap (`src/main.ts`) e servido em `/docs`. Cada operação documenta os casos de sucesso (`200`/`201`, além do `204` sem corpo) e os erros reais da API (`400`, `401`, `404`, `413`, `429`, `500`, `503`) com exemplos de corpo. Quando dois erros diferentes compartilham o mesmo status (ex.: `503` do vector store e do provider LLM em `/rag/query`), o Swagger exibe exemplos nomeados para cada um.
 
 O projeto possui Jest para unitários e e2e, Swagger em `/docs` e filtro global para padronizar erros HTTP.
 
 ### Tratamento de erros
 
-O `ErrorHandlerService` centraliza nome, status, mensagem pública e logging. Erros HTTP preservam mensagens de domínio/validação; SQLSTATE PostgreSQL conhecidos são convertidos em respostas próprias; falhas de provider LLM usam status e mensagem configuráveis. Exceções inesperadas não expõem a mensagem interna ao cliente. A resposta JSON mantém `statusCode`, `timestamp`, `path`, `message` e `error`.
+O `ErrorHandlerService` centraliza nome, status, mensagem pública e logging. Erros HTTP preservam mensagens de domínio/validação; SQLSTATE PostgreSQL conhecidos são convertidos em respostas próprias; falhas de provider LLM retornam `503` com `LlmProviderUnavailable`. Exceções inesperadas não expõem a mensagem interna ao cliente. A resposta JSON mantém `statusCode`, `timestamp`, `path`, `message` e `error`.
 
-Mensagens e nomes ficam no schema Zod e podem ser personalizados pelas variáveis `ERROR_*` do `.env`. Detalhes SQL e stack traces ficam somente nos logs. Prisma não é usado neste projeto; o adapter trata os erros do driver PostgreSQL `pg`.
+Nomes, status e mensagens ficam centralizados em constantes de código (`src/common/constants/error-*`, `http-error-names`, `llm-upstream-error` e `postgres-error-responses`), sem configuração por `.env`. Detalhes SQL e stack traces ficam somente nos logs. Prisma não é usado neste projeto; o adapter trata os erros do driver PostgreSQL `pg`.
 
 ---
 
@@ -403,7 +420,7 @@ Mensagens e nomes ficam no schema Zod e podem ser personalizados pelas variávei
 - ✅ Fase 3: LangGraph, tools e checkpointer por thread
 - ✅ Fase 4: MCP Streamable HTTP e stdio
 - ✅ Fase 5: Grafo supervisor multiagente, memória conversacional e streaming de tokens
-- ✅ Fase 6: Hardening de API (API key, rate limit, retries/timeout, LRU, guardrails, `/health`, Docker e CI)
+- ✅ Fase 6: Hardening de API (login JWT, rate limit, retries/timeout, LRU, guardrails, `/health`, Docker e CI)
 
 ### Próximos hardening items
 
@@ -416,7 +433,7 @@ Mensagens e nomes ficam no schema Zod e podem ser personalizados pelas variávei
 
 ### Health, containers e CI
 
-Probes disponíveis, sem exigir API key:
+Probes disponíveis, sem exigir autenticação:
 
 | Endpoint | Semântica | Dependências |
 |:---|:---|:---|

@@ -7,14 +7,11 @@ import { RagModule } from './rag/rag.module';
 import { AgentsModule } from './agents/agents.module';
 import { McpModule } from './mcp/mcp.module';
 import { DatabaseModule } from './database/database.module';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { HealthModule } from './health/health.module';
 
 @Module({
-  controllers: [AppController],
-  providers: [AppService],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -23,12 +20,13 @@ import { HealthModule } from './health/health.module';
     }),
     DatabaseModule,
     CommonModule,
-    HealthModule,
+    AuthModule,
     AiModule,
     LlmModule,
     RagModule,
     AgentsModule,
     McpModule,
+    HealthModule,
   ],
 })
 export class AppModule {}
