@@ -15,10 +15,13 @@ jest.mock('@langchain/qdrant', () => ({
   QdrantVectorStore: jest.fn(() => mockVectorStore),
 }));
 
+import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { QdrantVectorStore } from '@langchain/qdrant';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import { QdrantRagVectorStore } from '../../../src/rag/qdrant-rag-vector-store';
+
+const API_KEY = randomUUID();
 
 const ENV_DEFAULTS: Record<string, unknown> = {
   RAG_COLLECTION_NAME: 'documents',
@@ -71,7 +74,7 @@ describe('QdrantRagVectorStore', () => {
   it('TC0002 - should build the client with configured values and api key', () => {
     createStore({
       QDRANT_URL: 'https://qdrant.example',
-      QDRANT_API_KEY: 'secret',
+      QDRANT_API_KEY: API_KEY,
       QDRANT_CHECK_COMPATIBILITY: true,
       RAG_COLLECTION_NAME: 'custom',
     });
@@ -79,7 +82,7 @@ describe('QdrantRagVectorStore', () => {
     expect(QdrantClient).toHaveBeenCalledWith({
       url: 'https://qdrant.example',
       checkCompatibility: true,
-      apiKey: 'secret',
+      apiKey: API_KEY,
     });
     expect(QdrantVectorStore).not.toHaveBeenCalled();
   });

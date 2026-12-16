@@ -38,8 +38,12 @@ Thumbs.db
 !.env.example
 
 # AI agent tools
-# AGENTS.md remains versioned; local agent configuration is not
-.opencode/
+# AGENTS.md, .opencode/skills and project agent config stay versioned; local state does not
+.opencode/node_modules/
+.opencode/package.json
+.opencode/package-lock.json
+.opencode/bun.lock
+.opencode/.gitignore
 .claude/settings.local.json
 # MCP config may contain tokens; remove this line only if it has no secrets
 .roo/mcp.json

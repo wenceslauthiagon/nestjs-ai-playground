@@ -3,6 +3,7 @@ jest.mock('jose', () => ({
   jwtVerify: jest.fn(),
 }));
 
+import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -12,6 +13,7 @@ import { McpAuthService } from '../../../src/mcp/mcp-auth.service';
 
 const createRemoteJWKSetMock = createRemoteJWKSet as unknown as jest.Mock;
 const jwtVerifyMock = jwtVerify as unknown as jest.Mock;
+const API_KEY = randomUUID();
 
 function request(authorization?: string): Request {
   return { headers: { authorization } } as unknown as Request;
@@ -28,7 +30,7 @@ describe('McpAuthService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     createRemoteJWKSetMock.mockReturnValue('jwks');
-    values = { MCP_OAUTH_ENABLED: false, MCP_API_KEY: 'test-secret' };
+    values = { MCP_OAUTH_ENABLED: false, MCP_API_KEY: API_KEY };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -61,7 +63,7 @@ describe('McpAuthService', () => {
 
   it('TC0002 - should accept the configured API key', async () => {
     await expect(
-      service.authenticate(request('Bearer test-secret'), response()),
+      service.authenticate(request(`Bearer ${API_KEY}`), response()),
     ).resolves.toBe('api-key-client');
   });
 
